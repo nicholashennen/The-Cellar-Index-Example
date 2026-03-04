@@ -1,0 +1,59 @@
+{% extends 'core/base.html' %}
+
+{% block content %}
+<div class="flex flex-col items-center justify-center min-h-[80vh] px-4 py-12">
+    <div class="w-full max-w-md bg-vino-card border border-vino-border rounded-xl p-8 shadow-2xl">
+        <div class="text-center mb-8">
+            <i data-lucide="wine" class="w-12 h-12 text-vino-accent mx-auto mb-4"></i>
+            <h2 class="text-3xl font-serif font-bold text-vino-text">Welcome Back</h2>
+            <p class="text-vino-muted mt-2">Log in to view your wine & spirits portfolio.</p>
+        </div>
+
+        {% if form.errors %}
+            <div class="mb-6 p-4 bg-[#450a0a]/30 border border-[#7f1d1d]/50 rounded-lg text-[#f87171] text-xs">
+                Your username and password didn't match. Please try again.
+            </div>
+        {% endif %}
+
+        <form method="post" action="{% url 'login' %}" class="space-y-6">
+            {% csrf_token %}
+            <div class="space-y-1">
+                <label for="id_username" class="block text-sm font-medium text-vino-muted">Username</label>
+                <div class="relative">
+                    <input type="text" 
+                           name="username" 
+                           id="id_username" 
+                           required 
+                           class="w-full bg-vino-bg border border-vino-border rounded-lg px-4 py-3 text-vino-text focus:border-vino-accent focus:ring-1 focus:ring-vino-accent outline-none transition-all placeholder:text-neutral-700"
+                           placeholder="Enter your username">
+                </div>
+            </div>
+
+            <div class="space-y-1">
+                <label for="id_password" class="block text-sm font-medium text-vino-muted">Password</label>
+                <div class="relative">
+                    <input type="password" 
+                           name="password" 
+                           id="id_password" 
+                           required 
+                           class="w-full bg-vino-bg border border-vino-border rounded-lg px-4 py-3 text-vino-text focus:border-vino-accent focus:ring-1 focus:ring-vino-accent outline-none transition-all placeholder:text-neutral-700"
+                           placeholder="••••••••">
+                </div>
+            </div>
+
+            <button type="submit" class="w-full bg-vino-text text-vino-bg font-bold py-3 px-4 rounded-lg hover:bg-neutral-200 transition-colors flex items-center justify-center mt-8">
+                <i data-lucide="log-in" class="w-5 h-5 mr-2"></i>
+                Login
+            </button>
+            <input type="hidden" name="next" value="{{ next }}">
+        </form>
+
+        <div class="mt-8 pt-6 border-t border-vino-border text-center">
+            <p class="text-sm text-vino-muted">
+                Don't have an account? 
+                <a href="{% url 'register' %}" class="text-vino-accent hover:underline font-medium">Sign up for free</a>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}

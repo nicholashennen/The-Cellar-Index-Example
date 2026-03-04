@@ -1,0 +1,1032 @@
+{% extends 'core/base.html' %}
+{% load humanize %}
+
+{% block content %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<style>
+    /* Dark mode adjustments for Leaflet */
+    .leaflet-container {
+        background: #1a1a1a;
+    }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+        background: #2a2a2a;
+        color: #e5e5e5;
+        border: 1px solid #333;
+    }
+    .leaflet-bar a {
+        background-color: #2a2a2a;
+        color: #e5e5e5;
+        border-bottom: 1px solid #333;
+    }
+    .leaflet-bar a:last-child {
+        border-bottom: none;
+    }
+    .leaflet-bar a:hover {
+        background-color: #333;
+    }
+    /* Simple reset for SVG alignment in custom controls */
+    .leaflet-bar a svg {
+        vertical-align: middle;
+    }
+    /* High contrast map tiles */
+    .high-contrast-tiles {
+        filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+    }
+</style>
+
+<div class="min-h-screen bg-vino-bg text-vino-text">
+    <header class="px-4 md:px-8 py-3 md:py-4 flex flex-col sm:flex-row justify-between items-center border-b border-vino-border sticky top-0 bg-[#0a0a0ae5] backdrop-blur-md z-50 gap-3 sm:gap-0 print:hidden">
+        <div class="flex items-center space-x-2 w-full sm:w-auto justify-center sm:justify-start cursor-pointer hover:opacity-80 transition-opacity" onclick="window.location.href='/'">
+            <i data-lucide="wine" class="w-6 h-6 md:w-8 md:h-8 text-vino-accent"></i>
+            <div class="flex flex-col">
+                <h1 class="text-lg md:text-xl font-serif font-bold tracking-tight leading-none">The Cellar <span class="text-vino-muted font-normal">Index</span></h1>
+                <span class="text-[11px] md:text-xs text-vino-muted mt-0.5 font-medium tracking-wide">Wine and Whiskey Portfolio Dashboard</span>
+            </div>
+        </div>
+        
+        <div class="flex items-center space-x-2 md:space-x-4 w-full sm:w-auto justify-center">
+            <button onclick="window.location.href='{% url 'legal' %}'" class="md:text-base px-3 py-2 text-sm font-medium text-vino-text bg-transparent hover:bg-vino-card rounded-md transition-colors">
+                Legal
+            </button>
+            <form action="{% url 'clear_dashboard' %}" method="post" class="inline">
+                {% csrf_token %}
+                <button type="submit" class="md:text-base px-3 py-2 text-sm font-medium text-vino-text border border-vino-border rounded-md hover:bg-vino-card transition-colors">
+                    Clear Dashboard
+                </button>
+            </form>
+            <form id="upload-form" action="{% url 'upload_csv' %}" method="post" enctype="multipart/form-data" class="inline">
+                {% csrf_token %}
+                <label class="md:text-base px-3 py-2 text-sm font-medium bg-vino-text text-vino-bg rounded-md hover:bg-gray-200 transition-colors cursor-pointer flex items-center">
+                    <i data-lucide="upload" class="w-4 h-4 md:w-5 md:h-5 mr-1.5 md:mr-2"></i>
+                    Update Data
+                    <input type="file" name="csv_file" accept=".csv" class="hidden" onchange="document.getElementById('upload-form').submit();">
+                </label>
+            </form>
+        </div>
+    </header>
+
+    <main class="p-4 md:p-8 max-w-[1600px] mx-auto space-y-6 md:space-y-8">
+        <!-- Header Section -->
+        <div class="hidden print:flex items-center space-x-2 mb-8 border-b border-[#e5e7eb] pb-4">
+            <i data-lucide="wine" class="w-10 h-10 text-vino-accent"></i>
+            <div class="flex flex-col">
+                <h1 class="text-2xl font-serif font-bold tracking-tight leading-none text-black">The Cellar <span class="text-[#6b7280] font-normal">Index</span></h1>
+                <span class="text-sm text-[#6b7280] mt-1 font-medium tracking-wide">Wine and Whiskey Portfolio Dashboard</span>
+            </div>
+        </div>
+
+        <div class="mb-4 md:mb-8 text-center md:text-left">
+            <h2 class="text-2xl md:text-3xl font-serif font-bold mb-2">Portfolio Overview</h2>
+            <p class="text-sm md:text-base text-vino-muted">Comprehensive analysis and strategic insights for your fine wine and whiskey holdings.</p>
+        </div>
+
+        <!-- Key Metrics -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+            <!-- Total Value -->
+            <div class="bg-vino-card border border-vino-border rounded-lg p-6">
+                <div class="flex items-center space-x-2 mb-2">
+                    <i data-lucide="dollar-sign" class="w-4 h-4 text-vino-muted"></i>
+                    <span class="text-sm font-medium text-vino-muted uppercase tracking-wider">Total Value</span>
+                </div>
+                <div class="text-2xl md:text-3xl font-bold font-serif mb-1">${{ metrics.totalValue|intcomma }}</div>
+                <div class="text-xs text-vino-muted">Current Market Valuation</div>
+            </div>
+
+            <!-- Realized Gain -->
+            <div class="bg-vino-card border border-vino-border rounded-lg p-6">
+                <div class="flex items-center space-x-2 mb-2">
+                    <i data-lucide="trending-up" class="w-4 h-4 text-vino-muted"></i>
+                    <span class="text-sm font-medium text-vino-muted uppercase tracking-wider">Realized Gain</span>
+                </div>
+                <div class="text-2xl md:text-3xl font-bold font-serif mb-1 {% if metrics.realizedGain >= 0 %}text-vino-green{% else %}text-red-400{% endif %}">
+                    {% if metrics.realizedGain >= 0 %}+{% endif %}${{ metrics.realizedGain|intcomma }}
+                </div>
+                <div class="text-xs text-vino-muted">Total Profit Taken</div>
+            </div>
+
+            <!-- Unrealized Gain -->
+            <div class="bg-vino-card border border-vino-border rounded-lg p-6">
+                <div class="flex items-center space-x-2 mb-2">
+                    <i data-lucide="bar-chart-2" class="w-4 h-4 text-vino-muted"></i>
+                    <span class="text-sm font-medium text-vino-muted uppercase tracking-wider">Unrealized Gain</span>
+                </div>
+                <div class="text-2xl md:text-3xl font-bold font-serif mb-1 {% if metrics.unrealizedGain >= 0 %}text-vino-green{% else %}text-red-400{% endif %}">
+                    {% if metrics.unrealizedGain >= 0 %}+{% endif %}${{ metrics.unrealizedGain|intcomma }}
+                </div>
+                <div class="text-xs text-vino-muted">Paper Profit</div>
+            </div>
+
+             <!-- Total Assets -->
+             <div class="bg-vino-card border border-vino-border rounded-lg p-6">
+                <div class="flex items-center space-x-2 mb-2">
+                    <i data-lucide="wine" class="w-4 h-4 text-vino-muted"></i>
+                    <span class="text-sm font-medium text-vino-muted uppercase tracking-wider">Total Assets</span>
+                </div>
+                <div class="text-2xl md:text-3xl font-bold font-serif mb-1">{{ metrics.totalBottles|intcomma }}</div>
+                <div class="text-xs text-vino-muted">Bottles & Casks</div>
+            </div>
+        </div>
+
+        <!-- Executive Summary -->
+        <div class="bg-vino-card border border-vino-border rounded-lg p-6 md:p-8">
+            <h3 class="text-xl font-serif font-bold mb-4 flex items-center">
+                <i data-lucide="file-text" class="w-5 h-5 mr-2 text-vino-accent"></i>
+                Executive Summary
+            </h3>
+            <div class="prose prose-invert max-w-none text-vino-muted leading-relaxed">
+                <p>{{ executiveSummary }}</p>
+            </div>
+            
+            <div class="mt-6 pt-6 border-t border-vino-border">
+                <h4 class="text-sm font-semibold text-vino-text mb-3 uppercase tracking-wider">Recommended Next Steps</h4>
+                <ul class="space-y-2">
+                    {% for step in nextSteps %}
+                    <li class="flex items-start text-sm text-vino-muted">
+                        <i data-lucide="arrow-right" class="w-4 h-4 mr-2 mt-0.5 text-vino-accent flex-shrink-0"></i>
+                        <span>{{ step }}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+
+         <!-- Charts Grid (Map & Stats) -->
+         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Map Widget -->
+            <div class="bg-vino-card border border-vino-border rounded-lg lg:col-span-2 min-h-[400px] relative overflow-hidden flex flex-col">
+                <div class="p-6 border-b border-vino-border">
+                    <h3 class="text-lg font-serif font-bold flex items-center">
+                        <i data-lucide="map" class="w-5 h-5 mr-2 text-vino-accent"></i>
+                        Global Distribution Map
+                    </h3>
+                </div>
+                <div id="portfolioMap" class="w-full flex-grow min-h-[400px]"></div>
+            </div>
+
+            <!-- Region Stats -->
+            <div class="bg-vino-card border border-vino-border rounded-lg p-6 h-full flex flex-col">
+                 <h3 class="text-lg font-serif font-bold mb-4 flex items-center">
+                    <i data-lucide="globe" class="w-5 h-5 mr-2 text-vino-accent"></i>
+                    Regional Analysis
+                </h3>
+                <div class="flex-1 overflow-y-auto pr-2 space-y-4 max-h-[400px] custom-scrollbar">
+                    {% for region in regions %}
+                    <div class="p-3 rounded-lg border border-vino-border bg-[#1a1a1a] hover:bg-[#202020] transition-colors cursor-pointer">
+                        <div class="flex justify-between items-start mb-2">
+                            <h4 class="font-medium text-vino-text">{{ region.name }}</h4>
+                            <span class="text-xs font-mono bg-vino-green/10 text-vino-green px-1.5 py-0.5 rounded">{{ region.percentageOfPortfolio }}%</span>
+                        </div>
+                        <div class="text-sm text-vino-muted mb-2">{{ region.stats }}</div>
+                        <div class="grid grid-cols-2 gap-2 border-t border-vino-border pt-3 mt-2">
+                            <div>
+                                <span class="block opacity-60 text-xs mb-0.5 text-vino-muted">Avg Yield</span>
+                                <span class="font-semibold text-sm text-vino-text">{{ region.averageAnnualYield }}</span>
+                            </div>
+                            <div>
+                                <span class="block opacity-60 text-xs mb-0.5 text-vino-muted">Production</span>
+                                <span class="font-semibold text-sm text-vino-text">{{ region.productionVolume }}</span>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Projections & Top Holdings -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Projection Chart Placeholder -->
+            <div class="bg-vino-card border border-vino-border rounded-lg p-6 lg:col-span-2 min-h-[300px]">
+                <h3 class="text-lg font-serif font-bold mb-4 flex items-center">
+                    <i data-lucide="trending-up" class="w-5 h-5 mr-2 text-vino-accent"></i>
+                    10-Year Valuation Projection
+                </h3>
+                <div class="h-[300px] flex items-center justify-center border border-dashed border-vino-border rounded bg-[#1a1a1a]/50">
+                     <!-- Chart.js Canvas -->
+                     <canvas id="projectionChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Top Holdings -->
+             <div class="bg-vino-card border border-vino-border rounded-lg p-6 h-full flex flex-col">
+                 <h3 class="text-lg font-serif font-bold mb-4 flex items-center">
+                    <i data-lucide="star" class="w-5 h-5 mr-2 text-vino-accent"></i>
+                    Top Holdings
+                </h3>
+                <div class="space-y-4">
+                    {% for item in topHoldings %}
+                    <div class="flex items-center justify-between p-3 rounded bg-[#1a1a1a] border border-vino-border">
+                        <div>
+                            <div class="font-medium text-sm text-vino-text">{{ item.name }}</div>
+                            <div class="text-xs text-vino-muted">{{ item.region }} • {{ item.vintage }}</div>
+                        </div>
+                        <div class="text-right">
+                             <div class="font-medium text-sm text-vino-text">${{ item.marketValue|intcomma }}</div>
+                             <div class="text-[10px] {% if item.appreciation >= 0 %}text-vino-green{% else %}text-red-400{% endif %}">
+                                {% if item.appreciation > 0 %}+{% endif %}{{ item.appreciation|floatformat:2 }}%
+                             </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Asset Table -->
+        <div class="bg-vino-card border border-vino-border rounded-lg overflow-hidden">
+            <div class="p-6 border-b border-vino-border flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                 <h3 class="text-lg font-serif font-bold flex items-center">
+                    <i data-lucide="list" class="w-5 h-5 mr-2 text-vino-accent"></i>
+                    Portfolio Assets
+                </h3>
+                <!-- Search/Filter could go here -->
+            </div>
+            
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm text-vino-muted">
+                    <thead class="bg-[#1a1a1a] text-xs uppercase font-medium text-vino-text border-b border-vino-border">
+                        <tr>
+                            <th class="px-6 py-4">Asset Name</th>
+                            <th class="px-6 py-4">LWIN</th>
+                            <th class="px-6 py-4">Vintage / Trade ID</th>
+                            <th class="px-6 py-4">Region / Volume</th>
+                            <th class="px-6 py-4">Activity Dates</th>
+                            <th class="px-6 py-4 text-right">Qty</th>
+                            <th class="px-6 py-4 text-right">Purchase Price</th>
+                            <th class="px-6 py-4 text-right">Market Value</th>
+                            <th class="px-6 py-4 text-right">Gain/Loss</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-vino-border">
+                        {% for asset in assets %}
+                        <tr class="hover:bg-[#1a1a1a] transition-colors">
+                            <td class="px-6 py-4">
+                                <span class="font-medium text-vino-text block">{{ asset.name }}</span>
+                            </td>
+                            <td class="px-6 py-4">
+                                <span class="font-mono text-xs text-vino-muted">{{ asset.lwin|default:"-" }}</span>
+                            </td>
+                            <td class="px-6 py-4">
+                                <span class="block">{{ asset.vintage }}</span>
+                                <span class="text-[10px] text-vino-muted font-mono">{{ asset.tradeId|default:"N/A" }}</span>
+                            </td>
+                            <td class="px-6 py-4">
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-[#262626] text-vino-muted mb-1">
+                                    {{ asset.region }}
+                                </span>
+                                <span class="block text-[11px] text-vino-muted italic">{{ asset.volume|default:"N/A" }}</span>
+                            </td>
+                            <td class="px-6 py-4 text-xs">
+                                <div class="flex flex-col space-y-1">
+                                    <span class="flex items-center"><i data-lucide="arrow-down-right" class="shrink-0 w-5 h-5 md:w-4 md:h-4 mr-2 md:mr-1.5 text-vino-green"></i> {{ asset.purchaseDate|default:"N/A" }}</span>
+                                    {% if asset.sellDate != "N/A" %}
+                                    <span class="flex items-center"><i data-lucide="arrow-up-right" class="shrink-0 w-5 h-5 md:w-4 md:h-4 mr-2 md:mr-1.5 text-vino-accent"></i> {{ asset.sellDate }}</span>
+                                    {% endif %}
+                                </div>
+                            </td>
+                            <td class="px-6 py-4 text-right">{{ asset.unitSize }}</td>
+                            <td class="px-6 py-4 text-right">${{ asset.unitPrice|intcomma }}</td>
+                            <td class="px-6 py-4 text-right font-medium text-vino-text">${{ asset.marketValue|intcomma }}</td>
+                            <td class="px-6 py-4 text-right whitespace-nowrap">
+                                {% if asset.gainLoss >= 0 %}
+                                <span class="text-vino-green">+${{ asset.gainLoss|floatformat:2|intcomma }}</span>
+                                {% else %}
+                                <span class="text-red-400">-${{ asset.gainLoss|stringformat:".2f"|slice:"1:"|intcomma }}</span> 
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+             <!-- Pagination could go here -->
+        </div>
+
+        <!-- Deep Dive Section -->
+        <div id="deep-dive-section" class="mt-8 md:mt-12 pt-8 md:pt-12 border-t border-vino-border print:hidden">
+            
+            <!-- Pre-generation / Loading State -->
+            <div id="deep-dive-initial" class="text-center">
+                 <div class="max-w-2xl mx-auto p-6 sm:p-8 bg-vino-card border border-vino-border rounded-2xl">
+                    <div class="w-16 h-16 sm:w-20 sm:h-20 bg-vino-accent/10 rounded-full flex items-center justify-center mx-auto mb-6">
+                        <i data-lucide="bar-chart-3" class="w-8 h-8 sm:w-10 sm:h-10 text-vino-accent"></i>
+                    </div>
+                    <h2 class="text-xl sm:text-2xl font-serif font-bold mb-3">Portfolio Deep-Dive</h2>
+                    <p class="text-sm sm:text-base text-vino-muted mb-8 italic">
+                        "Unlock institutional-grade analytics. Includes a comprehensive executive summary, asset allocation, and market liquidity scores for your specific collection."
+                    </p>
+                    
+                    <button id="generate-btn" class="w-full sm:w-auto px-6 sm:px-8 h-auto min-h-[3rem] py-3 text-sm sm:text-base transition-all duration-500 bg-vino-text text-vino-bg font-medium rounded-md hover:bg-gray-200 flex items-center justify-center mx-auto">
+                        <i data-lucide="trending-up" class="w-4 h-4 sm:w-5 sm:h-5 mr-2"></i>
+                        Generate Deep-Dive Analysis
+                    </button>
+                    
+                    <div id="loading-container" class="hidden mt-4">
+                         <div class="flex items-center justify-center text-vino-text mb-2">
+                            <i data-lucide="loader-2" class="w-4 h-4 sm:w-5 sm:h-5 mr-2 shrink-0 animate-spin"></i>
+                            <span id="loading-text">Evaluating asset allocation...</span>
+                         </div>
+                         <p class="text-xs text-vino-muted animate-pulse">
+                            This process typically takes 30-60 seconds for complex collections.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Results State (Hidden by default) -->
+            <div id="deep-dive-results" class="hidden space-y-8">
+                <div class="text-center md:text-left">
+                    <h2 class="text-3xl md:text-4xl font-serif font-bold mb-2">Portfolio Deep-Dive</h2>
+                    <p class="text-vino-muted">Advanced analytical engine providing institutional-grade insights into your collection.</p>
+                </div>
+
+                <!-- Deep Dive Detail -->
+                <div id="deep-dive-detail-container" class="bg-vino-card border border-vino-border rounded-lg p-6 relative overflow-hidden mb-6">
+                    <div class="flex items-center space-x-2 mb-4">
+                         <i data-lucide="book-open" class="w-5 h-5 text-vino-accent"></i>
+                         <h3 class="text-xl font-serif font-bold">Deep Dive Analysis</h3>
+                    </div>
+                     <div id="deep-dive-detail-content" class="text-vino-text leading-relaxed text-sm md:text-base space-y-4 font-light text-justify"></div>
+                </div>
+
+                <!-- Grid Container -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    
+                    <!-- 1. Asset Allocation -->
+                    <div class="bg-vino-card border border-vino-border rounded-lg p-6">
+                        <div class="flex items-center space-x-2 mb-4">
+                             <i data-lucide="pie-chart" class="w-5 h-5 text-vino-accent"></i>
+                             <h3 class="text-xl font-serif font-bold">Asset Allocation</h3>
+                        </div>
+                        <div class="h-[250px] relative">
+                            <canvas id="allocationChart"></canvas>
+                        </div>
+                        <div id="allocation-legend" class="mt-4 space-y-2">
+                            <!-- JS will populate -->
+                        </div>
+                    </div>
+
+                    <!-- 2. Performance Metrics -->
+                    <div class="bg-vino-card border border-vino-border rounded-lg p-6 flex flex-col justify-center">
+                        <h3 class="text-xl font-serif font-bold mb-6 flex items-center">
+                            <i data-lucide="activity" class="w-5 h-5 text-vino-accent mr-2"></i>
+                            Performance & Risk
+                        </h3>
+                        <!-- Content populated by JS -->
+                        <div id="performance-metrics-content" class="space-y-6"></div>
+                    </div>
+
+                    <!-- 1b. Regional Allocation -->
+                    <div class="bg-vino-card border border-vino-border rounded-lg p-6 lg:col-span-2">
+                        <div class="flex items-center space-x-2 mb-4">
+                             <i data-lucide="globe" class="w-5 h-5 text-vino-accent"></i>
+                             <h3 class="text-xl font-serif font-bold">Regional Allocation</h3>
+                        </div>
+                        <div class="h-[250px] relative">
+                            <canvas id="regionalChart"></canvas>
+                        </div>
+                        <div id="regional-legend" class="mt-4 space-y-2 max-h-[200px] overflow-y-auto pr-2">
+                            <!-- JS will populate -->
+                        </div>
+                    </div>
+
+                     <!-- 3. Maturation Analysis -->
+                    <div class="bg-vino-card border border-vino-border rounded-lg p-6 lg:col-span-2">
+                        <div class="flex items-center space-x-2 mb-6">
+                             <i data-lucide="clock" class="w-5 h-5 text-vino-accent"></i>
+                             <h3 class="text-xl font-serif font-bold">Valuation & Storage Analysis</h3>
+                        </div>
+                        <div id="maturation-content" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+    
+    <footer class="py-6 px-4 md:px-8 border-t border-vino-border text-center mt-auto print:hidden">
+        <p class="text-sm text-vino-muted max-w-4xl mx-auto">
+          <span class="font-semibold">Disclaimer:</span> The Cellar Index provides AI-driven market analysis for informational purposes only. This is not financial advice. Projections are speculative and we are not responsible for investment decisions, data inaccuracies, or financial outcomes resulting from the use of this tool.
+        </p>
+    </footer>
+</div>
+
+<!-- Chart.js Script -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        lucide.createIcons();
+
+        // ------------------ Deep Dive Logic ------------------
+        const generateBtn = document.getElementById('generate-btn');
+        if (generateBtn) {
+            const loadingContainer = document.getElementById('loading-container');
+            const loadingText = document.getElementById('loading-text');
+            const initialView = document.getElementById('deep-dive-initial');
+            const resultsView = document.getElementById('deep-dive-results');
+
+            const LOADING_MESSAGES = [
+                "Evaluating asset allocation...",
+                "Assessing market liquidity...",
+                "Reviewing producer reputation...",
+                "Estimating storage risks..."
+            ];
+
+            generateBtn.addEventListener('click', async () => {
+                // UI State: Loading
+                generateBtn.classList.add('hidden');
+                loadingContainer.classList.remove('hidden');
+                
+                // Rotate messages
+                let msgIdx = 0;
+                const interval = setInterval(() => {
+                    msgIdx = (msgIdx + 1) % LOADING_MESSAGES.length;
+                    loadingText.textContent = LOADING_MESSAGES[msgIdx];
+                }, 2500);
+
+                try {
+                    const response = await fetch('{% url "generate_deep_dive" %}', {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRFToken': '{{ csrf_token }}',
+                            'Content-Type': 'application/json'
+                        }
+                    });
+
+                    if (!response.ok) throw new Error('Generation failed');
+
+                    const data = await response.json();
+                     if (data.error) throw new Error(data.error);
+
+                    
+                    // Show Results
+                    initialView.classList.add('hidden');
+                    resultsView.classList.remove('hidden');
+                    
+                    // Populate Data
+                    renderDeepDive(data);
+                    
+                    // Re-init icons for injected HTML
+                    setTimeout(() => lucide.createIcons(), 100);
+
+                } catch (error) {
+                    alert("Error generating report: " + error.message);
+                    generateBtn.classList.remove('hidden');
+                    loadingContainer.classList.add('hidden');
+                } finally {
+                    clearInterval(interval);
+                }
+            });
+        }
+
+        function renderDeepDive(data) {
+            // 0b. Deep Dive Detail
+            const detailedContent = document.getElementById('deep-dive-detail-content');
+            if (detailedContent && data.deepDiveAnalysis) {
+                // Split by double newline or single newline to form paragraphs
+                const paragraphs = data.deepDiveAnalysis.split(/\n\n|\n/);
+                detailedContent.innerHTML = paragraphs.filter(p => p.trim()).map(p => `<p>${p}</p>`).join('');
+            } else if (detailedContent) {
+                detailedContent.innerHTML = "<p>Detailed analysis generation was unavailable.</p>";
+            }
+
+            // 1. Chart
+            const ctx = document.getElementById('allocationChart').getContext('2d');
+            const categories = data.assetAllocation.categorySplit.map(x => x.category);
+            const values = data.assetAllocation.categorySplit.map(x => x.value);
+            const COLORS = ['#d4af37', '#74c69d', '#8b0000', '#eee', '#4a4a4a']; // adjusted colors for better contrast
+
+            new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: categories,
+                    datasets: [{
+                        data: values,
+                        backgroundColor: COLORS,
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    plugins: { 
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed !== null) {
+                                        label += new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(context.parsed);
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }, // Custom legend
+                    cutout: '70%',
+                    responsive: true,
+                    maintainAspectRatio: false
+                }
+            });
+
+             // Populate Legend with Dollar Values
+            const legendContainer = document.getElementById('allocation-legend');
+            legendContainer.innerHTML = data.assetAllocation.categorySplit.map((item, idx) => `
+                <div class="flex justify-between text-sm items-center py-1">
+                    <span class="flex items-center text-vino-text">
+                        <span class="w-3 h-3 rounded-full mr-2" style="background-color: ${COLORS[idx % COLORS.length]}"></span>
+                        ${item.category}
+                    </span>
+                    <div class="text-right">
+                        <span class="block text-vino-text font-medium">$${parseFloat(item.value).toLocaleString(undefined, {minimumFractionDigits: 0, maximumFractionDigits: 0})}</span>
+                        <span class="text-vino-muted font-mono text-xs">${item.percentage}%</span>
+                    </div>
+                </div>
+            `).join('');
+
+            // 1b. Regional Chart
+            if (document.getElementById('regionalChart')) {
+                const rCtx = document.getElementById('regionalChart').getContext('2d');
+                const regionalData = data.assetAllocation.regionalWeighting || [];
+                
+                // Color Palette (Sophisticated/Dark Mode friendly)
+                const R_COLORS = [
+                '#2a9d8f', '#e9c46a', '#f4a261', '#e76f51', '#264653',
+                '#8ab17d', '#b5838d', '#ffb703', '#fb8500', '#023047',
+                '#6d597a', '#b56576', '#e56b6f', '#eaac8b', '#003049'
+                ];
+
+                new Chart(rCtx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: regionalData.map(x => x.region),
+                        datasets: [{
+                            data: regionalData.map(x => x.weight),
+                            backgroundColor: R_COLORS,
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        plugins: { 
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return (context.label || '') + ': ' + context.parsed + '%';
+                                    }
+                                }
+                            }
+                        }, 
+                        cutout: '70%',
+                        responsive: true,
+                        maintainAspectRatio: false
+                    }
+                });
+
+                // Calculate Total Value for Dollar estimates
+                const totalVal = data.assetAllocation.categorySplit.reduce((acc, curr) => acc + (curr.value || 0), 0);
+                
+                // Populate Regional Legend
+                const rLegend = document.getElementById('regional-legend');
+                if (rLegend && regionalData.length > 0) {
+                    rLegend.innerHTML = regionalData.map((item, idx) => {
+                        const val = totalVal * (item.weight / 100);
+                        return `
+                        <div class="flex justify-between items-center py-2 border-b border-vino-border/50 last:border-0">
+                            <span class="flex items-center text-vino-text truncate pr-4 text-sm">
+                                <span class="w-3 h-3 rounded-full mr-3 shrink-0" style="background-color: ${R_COLORS[idx % R_COLORS.length]}"></span>
+                                <span class="truncate" title="${item.region}">${item.region}</span>
+                            </span>
+                            <div class="text-right shrink-0">
+                                <span class="block text-vino-text font-medium text-base">$${val.toLocaleString(undefined, {maximumFractionDigits: 0})}</span>
+                                <span class="text-vino-muted font-mono text-xs">${item.weight}%</span>
+                            </div>
+                        </div>
+                    `}).join('');
+                } else if (rLegend) {
+                    rLegend.innerHTML = '<p class="text-vino-muted text-xs italic">No regional data available.</p>';
+                }
+            }
+
+            // 2. Metrics
+            const metricsDiv = document.getElementById('performance-metrics-content');
+            metricsDiv.innerHTML = `
+                <div class="grid grid-cols-2 gap-4 text-center">
+                    <div class="p-4 bg-[#1a1a1a] rounded border border-vino-border">
+                        <div class="text-xs text-vino-muted uppercase tracking-wider mb-1">Total Portfolio Growth</div>
+                        <div class="text-2xl font-serif ${data.performanceMetrics.totalGrowthPercentage >= 0 ? 'text-vino-green' : 'text-red-400'}">${data.performanceMetrics.totalGrowthPercentage > 0 ? '+' : ''}${data.performanceMetrics.totalGrowthPercentage}%</div>
+                    </div>
+                    <div class="p-4 bg-[#1a1a1a] rounded border border-vino-border">
+                         <div class="text-xs text-vino-muted uppercase tracking-wider mb-1">Top Performer</div>
+                         <div class="text-sm font-medium text-vino-text truncate px-2 mb-1" title="${data.performanceMetrics.topPerformers[0]?.name}">${data.performanceMetrics.topPerformers[0]?.name || 'N/A'}</div>
+                         <div class="text-2xl font-serif text-vino-green">+${data.performanceMetrics.topPerformers[0]?.growth || 0}%</div>
+                    </div>
+                </div>
+                <div class="mt-4 space-y-4">
+                     <!-- Volatility -->
+                     <div class="bg-[#1a1a1a] p-4 rounded border border-vino-border">
+                        <div class="flex justify-between items-end mb-2">
+                           <span class="text-sm text-vino-muted">Volatility Index</span>
+                           <span class="text-vino-text font-bold">${data.marketLiquidity.volatilityIndex}/10</span>
+                        </div>
+                        <div class="w-full h-2 bg-[#262626] rounded-full overflow-hidden">
+                            <div class="h-full bg-vino-accent" style="width: ${data.marketLiquidity.volatilityIndex * 10}%"></div>
+                        </div>
+                     </div>
+                     
+                     <!-- Liquidity -->
+                     <div class="bg-[#1a1a1a] p-4 rounded border border-vino-border">
+                        <div class="flex justify-between items-end mb-2">
+                           <span class="text-sm text-vino-muted">Liquidity Rating</span>
+                           <span class="text-vino-text font-bold">${data.marketLiquidity.exitStrategyRating}/10</span>
+                        </div>
+                        <div class="w-full h-2 bg-[#262626] rounded-full overflow-hidden">
+                            <div class="h-full bg-vino-green" style="width: ${data.marketLiquidity.exitStrategyRating * 10}%"></div>
+                        </div>
+                     </div>
+                </div>
+            `;
+            
+            // 3. Maturation
+            const matDiv = document.getElementById('maturation-content');
+            matDiv.innerHTML = `
+                <div class="p-5 bg-[#1a1a1a] rounded border border-vino-border text-center flex flex-col items-center justify-center">
+                    <i data-lucide="hourglass" class="w-6 h-6 text-vino-muted mb-2 opacity-50"></i>
+                    <div class="text-3xl font-serif text-vino-accent mb-1">${data.maturationAnalysis.averageAgeOfHoldings}</div>
+                    <div class="text-xs text-vino-muted uppercase tracking-wider">Avg Age (Years)</div>
+                </div>
+                 <div class="p-5 bg-[#1a1a1a] rounded border border-vino-border text-center flex flex-col items-center justify-center">
+                    <i data-lucide="shield-check" class="w-6 h-6 text-vino-muted mb-2 opacity-50"></i>
+                    <div class="text-sm font-serif text-vino-text mb-1">Storage Insurance Recommended for Appraised Market Value</div>
+                </div>
+            `;
+            
+            // 5. Maturation Asset Details
+            const assetDetails = data.maturationAnalysis.assetDetails;
+            if (assetDetails && assetDetails.length > 0) {
+                 const getStageColor = (s) => {
+                     const stage = (s||'').toLowerCase();
+                     if (stage.includes('appreciating')) return 'text-vino-green';
+                     if (stage.includes('peak')) return 'text-vino-accent';
+                     if (stage.includes('risk') || stage.includes('decline')) return 'text-red-400';
+                     return 'text-vino-muted';
+                 };
+
+                 matDiv.innerHTML += `
+                    <div class="md:col-span-2 mt-4 overflow-hidden rounded border border-vino-border bg-vino-card">
+                       <h4 class="text-sm font-semibold text-vino-text p-4 font-serif border-b border-vino-border flex items-center">
+                            <i data-lucide="list-tree" class="w-4 h-4 mr-2 text-vino-accent"></i>
+                            Asset Valuation Breakdown
+                        </h4>
+                       <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm text-vino-muted">
+                                <thead class="bg-[#1a1a1a] text-xs uppercase font-medium text-vino-text border-b border-vino-border">
+                                    <tr>
+                                        <th class="px-6 py-3 font-semibold tracking-wider">Asset Name</th>
+                                        <th class="px-6 py-3 font-semibold tracking-wider">Vintage / Trade ID</th>
+                                        <th class="px-6 py-3 font-semibold tracking-wider">Stage</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-vino-border">
+                                    ${assetDetails.map(asset => `
+                                    <tr class="hover:bg-[#1a1a1a]/50 transition-colors group">
+                                        <td class="px-6 py-3">
+                                            <span class="font-medium text-vino-text block group-hover:text-white transition-colors">${asset.name}</span>
+                                        </td>
+                                        <td class="px-6 py-3">
+                                            <div class="flex flex-col">
+                                                <span class="text-vino-text text-xs">${asset.vintage || 'NV'}</span>
+                                                <span class="text-[10px] text-vino-muted font-mono uppercase">${asset.tradeId || '-'}</span>
+                                            </div>
+                                        </td>
+                                        <td class="px-6 py-3">
+                                            <span class="text-xs font-semibold ${getStageColor(asset.stage)}">
+                                                ${asset.stage || 'Unknown'}
+                                            </span>
+                                        </td>
+                                    </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                       </div>
+                   </div>
+                 `;
+            }
+        }
+
+        // Chart Configuration
+        {% if projections %}
+
+        const ctx = document.getElementById('projectionChart');
+        if (ctx) {
+            new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: [{% for p in projections %}"{{ p.year }}"{% if not forloop.last %}, {% endif %}{% endfor %}],
+                    datasets: [{
+                        label: 'Projected Portfolio Value',
+                        data: [{% for p in projections %}{{ p.value }}{% if not forloop.last %}, {% endif %}{% endfor %}],
+                        borderColor: '#d4af37',
+                        backgroundColor: 'rgba(212, 175, 55, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#0a0a0a',
+                        pointBorderColor: '#d4af37',
+                        pointBorderWidth: 2,
+                        pointRadius: 4,
+                        pointHoverRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            mode: 'index',
+                            intersect: false,
+                            backgroundColor: '#141414',
+                            titleColor: '#f5f5f5',
+                            bodyColor: '#a3a3a3',
+                            borderColor: '#262626',
+                            borderWidth: 1,
+                            padding: 10,
+                            displayColors: false,
+                            callbacks: {
+                                label: function(context) {
+                                    return '$' + context.parsed.y.toLocaleString();
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: {
+                                color: '#262626',
+                                drawBorder: false
+                            },
+                            ticks: {
+                                color: '#a3a3a3',
+                                font: {
+                                    family: "'Inter', sans-serif"
+                                }
+                            }
+                        },
+                        y: {
+                            grid: {
+                                color: '#262626',
+                                drawBorder: false
+                            },
+                            ticks: {
+                                color: '#a3a3a3',
+                                callback: function(value) {
+                                    return '$' + value.toLocaleString();
+                                },
+                                font: {
+                                    family: "'Inter', sans-serif"
+                                }
+                            }
+                        }
+                    },
+                    interaction: {
+                        mode: 'nearest',
+                        axis: 'x',
+                        intersect: false
+                    }
+                }
+            });
+        }
+        {% endif %}
+
+        // -- Global Distribution Map Logic --
+        const mapElement = document.getElementById('portfolioMap');
+        if (mapElement && typeof L !== 'undefined') {
+            // Async function to handle coordinate lookups
+            (async function initializeMap() {
+                const map = L.map('portfolioMap', {
+                    center: [20, 0],
+                    zoom: 2,
+                    minZoom: 2,
+                    maxBounds: [[-90, -180], [90, 180]],
+                    zoomControl: true, 
+                    attributionControl: false
+                });
+
+                // Add custom Home/Reset View control
+                const HomeControl = L.Control.extend({
+                    options: {
+                        position: 'topleft'
+                    },
+                    onAdd: function(map) {
+                        const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control');
+                        const button = L.DomUtil.create('a', '', container);
+                        button.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`; // Globe icon
+                        button.href = '#';
+                        button.title = 'Reset View';
+                        button.style.display = 'flex';
+                        button.style.alignItems = 'center';
+                        button.style.justifyContent = 'center';
+                        
+                        button.onclick = function(e) {
+                            e.preventDefault();
+                            if (typeof hasMarkers !== 'undefined' && hasMarkers && typeof bounds !== 'undefined') {
+                                map.fitBounds(bounds, { padding: [50, 50], maxZoom: 5 });
+                            } else {
+                                map.setView([20, 0], 2);
+                            }
+                        }
+                        return container;
+                    }
+                });
+                map.addControl(new HomeControl());
+
+                // CartoDB Positron (Light) - Inverted via CSS for High Contrast Dark Mode
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                    attribution: '&copy; OpenStreetMap &copy; CARTO',
+                    subdomains: 'abcd',
+                    maxZoom: 19,
+                    className: 'high-contrast-tiles'
+                }).addTo(map);
+
+                const regionCoords = {
+                    // France
+                    "Bordeaux": [44.8378, -0.5792],
+                    "Burgundy": [47.0525, 4.8177],
+                    "Champagne": [49.2583, 4.0317],
+                    "Rhone": [44.9333, 4.8917],
+                    "Loire": [47.23, 0.69],
+                    "Alsace": [48.31, 7.44],
+                    // Italy
+                    "Tuscany": [43.7711, 11.2486],
+                    "Piedmont": [45.0703, 7.6869],
+                    "Veneto": [45.4384, 12.3187],
+                    // USA
+                    "Napa": [38.2975, -122.2869],
+                    "Napa Valley": [38.50, -122.26],
+                    "Sonoma": [38.2919, -122.4580],
+                    "Kentucky": [37.8393, -84.2700],
+                    "Texas": [31.9686, -99.9018],
+                    "California": [36.7783, -119.4179],
+                    "Oregon": [44.57, -123.27],
+                    "Washington": [47.7511, -120.7401],
+                    "Alabama": [32.8067, -86.7911],
+                    "Alaska": [61.3707, -152.4044],
+                    "Arizona": [33.7298, -111.4312],
+                    "Arkansas": [34.9697, -92.3731],
+                    "Colorado": [39.0598, -105.3111],
+                    "Connecticut": [41.5978, -72.7554],
+                    "Delaware": [39.3185, -75.5071],
+                    "Florida": [27.7663, -81.6868],
+                    "Georgia": [33.0406, -83.6431],
+                    "Hawaii": [21.0943, -157.4983],
+                    "Idaho": [44.2405, -114.4788],
+                    "Illinois": [40.3495, -88.9861],
+                    "Indiana": [39.8494, -86.2583],
+                    "Iowa": [42.0115, -93.2105],
+                    "Kansas": [38.5266, -96.7265],
+                    "Louisiana": [31.1695, -91.8678],
+                    "Maine": [44.6939, -69.3819],
+                    "Maryland": [39.0639, -76.8021],
+                    "Massachusetts": [42.2302, -71.5301],
+                    "Michigan": [43.3266, -84.5361],
+                    "Minnesota": [45.6945, -93.9002],
+                    "Mississippi": [32.7416, -89.6787],
+                    "Missouri": [38.4561, -92.2884],
+                    "Montana": [46.9219, -110.4544],
+                    "Nebraska": [41.1254, -98.2681],
+                    "Nevada": [38.3135, -117.0554],
+                    "New Hampshire": [43.4525, -71.5639],
+                    "New Jersey": [40.2989, -74.5210],
+                    "New Mexico": [34.8405, -106.2485],
+                    "New York": [42.1657, -74.9481],
+                    "North Carolina": [35.6301, -79.8064],
+                    "North Dakota": [47.5289, -99.7840],
+                    "Ohio": [40.3888, -82.7649],
+                    "Oklahoma": [35.5653, -96.9289],
+                    "Pennsylvania": [40.5908, -77.2098],
+                    "Rhode Island": [41.6809, -71.5118],
+                    "South Carolina": [33.8569, -80.9450],
+                    "South Dakota": [44.2998, -99.4388],
+                    "Tennessee": [35.7478, -86.6923],
+                    "Utah": [40.1500, -111.8624],
+                    "Vermont": [44.0459, -72.7107],
+                    "Virginia": [37.7693, -78.1700],
+                    "West Virginia": [38.4912, -80.9545],
+                    "Wisconsin": [44.2685, -89.6165],
+                    "Wyoming": [42.7559, -107.3025],
+                    // UK/Scotland
+                    "Scotland": [56.4907, -4.2026],
+                    "Speyside": [57.48, -3.12],
+                    "Islay": [55.76, -6.29],
+                    "Highlands": [57.38, -4.68],
+                    // Europe Additions (Spain, etc)
+                    "Castilla Y Leon": [41.6523, -4.7245], 
+                    "Ribera Del Duero": [41.7, -3.7],
+                    "Rioja": [42.30, -2.50],
+                    "Douro": [41.1496, -7.6109],
+                    // Rest of World
+                    "Central Valley": [-34.3, -70.9], // Chile
+                    "Maipo Valley": [-33.6, -70.7],
+                    "Yamanashi": [35.6641, 138.5683],
+                    "Barossa Valley": [-34.5333, 138.9500],
+                    "South Australia": [-30.0, 135.0],
+                    "Marlborough": [-41.5134, 173.9612],
+                    "Mendoza": [-32.8895, -68.8458],
+                    "Stellenbosch": [-33.9321, 18.8602],
+                    "Unknown": [0,0]
+                };
+
+                // Function to get coordinates, with API fallback
+                async function getCoordinates(regionName) {
+                    // Check exact match
+                    if (regionCoords[regionName]) {
+                        return regionCoords[regionName];
+                    }
+                    
+                    // Check partial match
+                    const key = Object.keys(regionCoords).find(k => regionName.toLowerCase().includes(k.toLowerCase()));
+                    if (key) {
+                        return regionCoords[key];
+                    }
+                    
+                    // Fallback to geocoding API
+                    try {
+                        const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(regionName)}&limit=1`);
+                        const data = await response.json();
+                        if (data.length > 0) {
+                            return [parseFloat(data[0].lat), parseFloat(data[0].lon)];
+                        }
+                    } catch (error) {
+                        console.warn('Failed to geocode region:', regionName, error);
+                    }
+                    
+                    // Ultimate fallback
+                    return [0, 0];
+                }
+
+                const regionsData = [
+                    {% for region in regions %}
+                    {
+                        name: "{{ region.name|escapejs }}",
+                        percentage: {{ region.percentageOfPortfolio|default:0 }},
+                        stats: "{{ region.stats|escapejs }}",
+                        
+                    },
+                    {% endfor %}
+                ];
+
+                const bounds = new L.LatLngBounds();
+                let hasMarkers = false;
+
+                // Process regions asynchronously
+                for (const region of regionsData) {
+                    const coords = await getCoordinates(region.name);
+                    
+                    if (coords && coords[0] !== 0) {
+                        hasMarkers = true;
+                        bounds.extend(coords);
+
+                        const radius = Math.max(6, Math.min(30, 5 + (region.percentage * 0.8)));
+
+                        const marker = L.circleMarker(coords, {
+                            color: '#c0a062',      
+                            fillColor: '#c0a062',  
+                            fillOpacity: 0.6,
+                            weight: 2,
+                        }).addTo(map);
+
+                        const popupContent = `
+                            <div style="font-family: 'Inter', sans-serif; min-width: 150px;">
+                                <h4 style="margin: 0 0 5px 0; color: #c0a062; font-weight: 600;">${region.name}</h4>
+                                <div style="font-size: 12px; color: #e5e5e5;">
+                                    <strong>${region.percentage}%</strong> of Portfolio<br>
+                                    <span style="color: #a3a3a3; font-size: 11px;">${region.stats}</span>
+                                </div>
+                            </div>
+                        `;
+                        marker.bindPopup(popupContent);
+                        
+                        marker.on('mouseover', function (e) {
+                            this.openPopup();
+                        });
+                        marker.on('mouseout', function (e) {
+                            this.closePopup();
+                        });
+                    }
+                }
+
+                if (hasMarkers) {
+                    map.fitBounds(bounds, { padding: [50, 50], maxZoom: 5 });
+                }
+                
+                setTimeout(() => { map.invalidateSize(); }, 500);
+            })(); // Immediately invoke the async function
+        }
+    });
+</script>
+{% endblock %}

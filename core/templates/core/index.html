@@ -1,0 +1,118 @@
+{% extends 'core/base.html' %}
+
+{% block content %}
+<div class="flex flex-col min-h-screen">
+    <main class="flex-1 flex flex-col items-center justify-center px-4 py-12 text-center max-w-4xl mx-auto">
+        <h1 class="text-4xl sm:text-6xl md:text-8xl font-serif font-bold mb-4 md:mb-6 leading-tight tracking-tighter">
+            Timeless Investments.<br />
+            <span class="text-vino-muted">Modern Wealth.</span>
+        </h1>
+        <p class="text-lg md:text-xl text-vino-muted mb-8 md:mb-12 max-w-2xl px-2">
+            Turn your portfolio CSV into The Cellar Index. Unlock AI-driven regional analytics, 10-year valuation models, and strategic insights to optimize your assets.
+        </p>
+
+        <div class="flex flex-col sm:flex-row gap-3 md:gap-4 w-full sm:w-auto px-4">
+            <!-- Main Upload Button -->
+            <label class="text-base md:text-lg px-6 md:px-10 h-12 md:h-14 w-full sm:w-auto flex items-center justify-center bg-vino-text text-vino-bg font-medium rounded-md hover:bg-gray-200 transition-colors cursor-pointer">
+                <i data-lucide="upload" class="w-6 h-6 mr-2"></i>
+                Upload Portfolio CSV
+                <input type="file" accept=".csv" class="hidden" onchange="document.getElementById('main-upload-input').files = this.files; document.getElementById('main-upload-form').submit();">
+            </label>
+             <form id="main-upload-form" action="{% url 'upload_csv' %}" method="post" enctype="multipart/form-data" class="hidden">
+                 {% csrf_token %}
+                 <input type="file" name="csv_file" id="main-upload-input">
+            </form>
+
+            <!-- Main Sample Button -->
+            <form action="{% url 'load_sample' %}" method="post" class="w-full sm:w-auto">
+                {% csrf_token %}
+                <button type="submit" class="text-base md:text-lg px-6 md:px-10 h-12 md:h-14 w-full sm:w-auto flex items-center justify-center border border-vino-border text-vino-text font-medium rounded-md hover:bg-vino-card transition-colors">
+                    <i data-lucide="file-text" class="w-6 h-6 mr-2"></i>
+                    Load Sample Data
+                </button>
+            </form>
+        </div>
+
+        {% if error %}
+        <div class="mt-8 p-4 bg-[#450a0a]/30 border border-[#7f1d1d]/50 rounded-lg text-[#f87171] max-w-lg w-full">
+            <p class="font-medium">Error analyzing data</p>
+            <p class="text-sm opacity-80 mt-1">{{ error }}</p>
+        </div>
+        {% endif %}
+
+        <div class="mt-12 p-6 bg-vino-card/50 border border-vino-border rounded-lg max-w-2xl w-full text-left">
+            <h3 class="text-xl font-serif font-bold mb-4 flex items-center">
+                <i data-lucide="info" class="w-5 h-5 mr-2 text-vino-accent"></i>
+                How to Create Your Upload File
+            </h3>
+            <div class="space-y-4 text-sm md:text-base text-vino-text/80">
+                <p>
+                    To import your assets, create a CSV file with the following columns:
+                </p>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse border border-vino-border/50 text-xs md:text-sm">
+                        <thead class="bg-vino-bg">
+                            <tr>
+                                <th class="p-2 border border-vino-border/50 font-semibold">Column Header</th>
+                                <th class="p-2 border border-vino-border/50 font-semibold text-center">Required?</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="p-2 border border-vino-border/50">
+                                    Asset Name
+                                    <p class="text-[10px] opacity-70 italic mt-0.5">Use official names as closely as possible for accurate results.</p>
+                                </td>
+                                <td class="p-2 border border-vino-border/50 text-center text-vino-accent font-bold">Yes</td>
+                            </tr>
+                            <tr><td class="p-2 border border-vino-border/50">Vintage</td><td class="p-2 border border-vino-border/50 text-center text-vino-accent font-bold">Yes</td></tr>
+                            <tr><td class="p-2 border border-vino-border/50">Purchase Date <span class="text-xs opacity-60">(MM/DD/YYYY)</span></td><td class="p-2 border border-vino-border/50 text-center text-vino-accent font-bold">Yes</td></tr>
+                            <tr><td class="p-2 border border-vino-border/50">Purchase Price</td><td class="p-2 border border-vino-border/50 text-center text-vino-accent font-bold">Yes</td></tr>
+                            <tr><td class="p-2 border border-vino-border/50">Quantity</td><td class="p-2 border border-vino-border/50 text-center text-vino-accent font-bold">Yes</td></tr>
+                            <tr class="opacity-60">
+                                <td class="p-2 border border-vino-border/50 italic">
+                                    LWIN, Region, Trade ID, Sale Date, Sale Price, Volume Per Unit, Market Value
+                                    <p class="text-[10px] non-italic mt-1 text-vino-text">
+                                        You can find official LWIN codes and product names at 
+                                        <a href="https://www.liv-ex.com/lwin/" target="_blank" class="text-vino-accent hover:underline">liv-ex.com/lwin</a>
+                                    </p>
+                                </td>
+                                <td class="p-2 border border-vino-border/50 text-center">No</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="mt-2 flex items-start">
+                    <i data-lucide="check-circle" class="w-4 h-4 mr-2 mt-1 text-vino-accent flex-shrink-0"></i>
+                    <span>Ensure your file is saved as a <code class="bg-vino-bg px-1 rounded">.csv</code> before clicking the "Upload" button above.</span>
+                </p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="py-6 px-4 md:px-8 border-t border-vino-border text-center">
+        <p class="text-sm text-vino-muted max-w-4xl mx-auto">
+            <span class="font-semibold">Disclaimer:</span> The Cellar Index provides AI-driven market analysis for informational purposes only. This is not financial advice. Projections are speculative and we are not responsible for investment decisions, data inaccuracies, or financial outcomes resulting from the use of this tool.
+            <button onclick="window.location.href='{% url 'legal' %}'" class="text-vino-accent hover:underline ml-1 font-medium">
+                [View Full Disclosure]
+            </button>
+        </p>
+    </footer>
+</div>
+
+<script>
+    // Re-initialize icons just in case
+    lucide.createIcons();
+    
+    // Sync header file input with form
+    document.querySelector('header input[type="file"]').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (file) {
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(file);
+            document.getElementById('hidden-file-input').files = dataTransfer.files;
+            document.getElementById('upload-form').submit();
+        }
+    });
+</script>
+{% endblock %}
